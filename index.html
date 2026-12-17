@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PerpeTraders Market Clock</title>
+<style>
+  :root{
+    --bg:#07080c; --panel:#0f1118; --panel2:#151823; --line:#232838; --text:#e6e8ef; --dim:#7d8499;
+    --open:#ff8a00; --openGlow:rgba(255,138,0,.55); --closed:#2b3040; --closedText:#8a90a3;
+    --green:#22d3a6; --red:#ff4d6d; --purple:#a855f7;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+
+  /* ---------- tickers ---------- */
+  .ticker{position:relative;overflow:hidden;white-space:nowrap;background:var(--panel);border-bottom:1px solid var(--line);height:34px;display:flex;align-items:center}
+  .ticker.bottom{position:fixed;left:0;right:0;bottom:0;border-top:1px solid var(--line);border-bottom:none;z-index:20;height:36px}
+  .ticker .tag{flex:0 0 auto;z-index:2;height:100%;display:flex;align-items:center;padding:0 12px;font-size:11px;font-weight:700;letter-spacing:1.5px;background:var(--panel2);border-right:1px solid var(--line);color:var(--open)}
+  .ticker.bottom .tag{color:var(--purple)}
+  .track{display:inline-flex;animation:scroll var(--dur,60s) linear infinite;will-change:transform}
+  .ticker:hover .track{animation-play-state:paused}
+  .seg{display:inline-flex;align-items:center}
+  @keyframes scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .pi{display:inline-flex;gap:7px;align-items:baseline;padding:0 18px;font-size:13px;border-right:1px solid var(--line)}
+  .pi b{color:#fff;font-weight:600}
+  .pi .px{font-variant-numeric:tabular-nums;transition:color .4s}
+  .pi .px.up{color:var(--green)} .pi .px.dn{color:var(--red)}
+  .pi .ch{font-size:12px;font-variant-numeric:tabular-nums}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+  .ni{padding:0 22px;font-size:13px;color:#cfd3df}
+  .ni .src{color:var(--purple);font-weight:700;font-size:11px;letter-spacing:1px;margin-right:8px}
+  .ni.ev .src{color:var(--red)}
+  .ni:hover{color:#fff;text-decoration:underline}
+  .ni .sep{color:var(--line);margin-left:22px}
+
+  /* ---------- header ---------- */
+  header{display:flex;align-items:center;justify-content:space-between;padding:10px 22px 0}
+  .brand{font-size:22px;font-weight:300;letter-spacing:.5px}
+  .brand b{font-weight:700;background:linear-gradient(90deg,var(--purple),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hbtns{display:flex;gap:8px;align-items:center}
+  button,select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
+  button:hover,select:hover{border-color:#3a4157}
+
+  /* ---------- mini clocks ---------- */
+  .minis{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:14px 16px 4px}
+  .mini{width:122px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 8px 9px;text-align:center;position:relative}
+  .mini.open{border-color:rgba(255,138,0,.55);box-shadow:0 0 18px -6px var(--openGlow)}
+  .mini svg{width:58px;height:58px;display:block;margin:0 auto 4px}
+  .mini .nm{font-size:12px;font-weight:700;letter-spacing:.8px}
+  .mini .ct{font-size:11px;color:var(--dim)}
+  .mini .tm{font-size:15px;font-variant-numeric:tabular-nums;margin:2px 0}
+  .badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:1px;padding:2px 7px;border-radius:20px;background:var(--closed);color:var(--closedText)}
+  .badge.open{background:var(--open);color:#111}
+  .badge.lunch{background:#5b4a1d;color:#ffcf70}
+  .mini .cd{font-size:11px;color:var(--dim);margin-top:4px;font-variant-numeric:tabular-nums}
+  .mini .x{position:absolute;top:4px;right:7px;color:var(--dim);cursor:pointer;font-size:13px;display:none}
+  .mini:hover .x{display:block}
+  .addmini{width:90px;border:1px dashed var(--line);border-radius:14px;display:flex;align-items:center;justify-content:center;color:var(--dim);cursor:pointer;font-size:13px;min-height:150px}
+  .addmini:hover{color:var(--text);border-color:#3a4157}
+
+  /* picker */
+  .pop{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}
+  .pop.show{display:flex}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px;width:min(560px,92vw);max-height:80vh;overflow:auto}
+  .card h3{margin:0 0 4px;font-weight:600}
+  .card p{margin:0 0 14px;color:var(--dim);font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+  .grid label{display:flex;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:9px;font-size:13px;cursor:pointer}
+  .grid label:hover{border-color:#3a4157}
+  .grid small{color:var(--dim);margin-left:auto}
+  .card .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+
+  /* ---------- dial ---------- */
+  main{display:flex;flex-direction:column;align-items:center;padding:4px 10px 60px}
+  #dial{width:min(760px,94vw);height:auto;display:block}
+  .digital{margin-top:6px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .pill{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 22px;font-size:18px;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+  .linkbtn{background:none;border:none;color:var(--dim);font-size:13px}
+  .linkbtn:hover{color:var(--text)}
+
+  table{border-collapse:collapse;width:min(820px,94vw);margin-top:16px;font-size:13px;display:none}
+  table.show{display:table}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--dim);font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+  td.num{font-variant-numeric:tabular-nums}
+  .note{color:var(--dim);font-size:11px;margin-top:10px;text-align:center;max-width:760px}
+
+  /* svg text */
+  .hr{fill:#cfd3df;font-size:26px;font-weight:500}
+  .hr.now{fill:var(--open);font-weight:700}
+  .mn{fill:#4a5166;font-size:13px}
+  .lbl{font-size:13.5px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;pointer-events:none}
+</style>
+</head>
+<body>
+
+<div class="ticker" id="perpTicker"><div class="tag">PERPS LIVE</div><div class="track" id="perpTrack"><span class="seg"><span class="pi">Loading Hyperliquid perps…</span></span></div></div>
+
+<header>
+  <div class="brand"><b>PerpeTraders</b> Market Clock</div>
+  <div class="hbtns">
+    <select id="tzSel" title="Clock time zone"></select>
+    <button id="editBtn">⚙ Edit top clocks</button>
+  </div>
+</header>
+
+<section class="minis" id="minis"></section>
+
+<main>
+  <svg id="dial" viewBox="-500 -500 1000 1000" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="digital">
+    <div class="pill" id="digi">--:--:--</div>
+    <button class="linkbtn" id="tblBtn">☰ show markets</button>
+  </div>
+  <table id="tbl"><thead><tr><th>Exchange</th><th>Local time</th><th>Hours (local)</th><th>Status</th><th>Next</th></tr></thead><tbody></tbody></table>
+  <div class="note">Arcs show each exchange's regular session in your selected time zone; orange = open now, grey = closed. Holidays and half-days are not included. Perp prices from Hyperliquid, news via public RSS feeds.</div>
+</main>
+
+<div class="ticker bottom" id="newsTicker"><div class="tag">NEWS</div><div class="track" id="newsTrack"><span class="seg"><span class="ni">Loading headlines…</span></span></div></div>
+
+<div class="pop" id="pop"><div class="card">
+  <h3>Top clocks</h3>
+  <p>Pick which exchange clocks sit across the top. Your choice is saved in this browser.</p>
+  <div class="grid" id="pickGrid"></div>
+  <div class="row"><button id="pickReset">Reset</button><button id="pickDone" style="border-color:var(--open)">Done</button></div>
+</div></div>
+
+<script>
+/* ======================= DATA ======================= */
+// hours are the exchange's own local wall-clock times; days 0=Sun..6=Sat (session START day)
+const EX = [
+  {id:'nzx',  short:'NZX',      city:'Wellington',  tz:'Pacific/Auckland',    open:'10:00', close:'16:45', days:[1,2,3,4,5]},
+  {id:'asx',  short:'ASX',      city:'Sydney',      tz:'Australia/Sydney',    open:'10:00', close:'16:00', days:[1,2,3,4,5]},
+  {id:'jpx',  short:'JPX',      city:'Tokyo',       tz:'Asia/Tokyo',          open:'09:00', close:'15:30', lunch:['11:30','12:30'], days:[1,2,3,4,5]},
+  {id:'krx',  short:'KRX',      city:'Seoul',       tz:'Asia/Seoul',          open:'09:00', close:'15:30', days:[1,2,3,4,5], dial:false},
+  {id:'sse',  short:'SSE',      city:'Shanghai',    tz:'Asia/Shanghai',       open:'09:30', close:'15:00', lunch:['11:30','13:00'], days:[1,2,3,4,5]},
+  {id:'hkex', short:'HKEX',     city:'Hong Kong',   tz:'Asia/Hong_Kong',      open:'09:30', close:'16:00', lunch:['12:00','13:00'], days:[1,2,3,4,5]},
+  {id:'twse', short:'TWSE',     city:'Taipei',      tz:'Asia/Taipei',         open:'09:00', close:'13:30', days:[1,2,3,4,5], dial:false},
+  {id:'sgx',  short:'SGX',      city:'Singapore',   tz:'Asia/Singapore',      open:'09:00', close:'17:00', lunch:['12:00','13:00'], days:[1,2,3,4,5]},
+  {id:'nse',  short:'NSE',      city:'Mumbai',      tz:'Asia/Kolkata',        open:'09:15', close:'15:30', days:[1,2,3,4,5]},
+  {id:'dfm',  short:'DFM',      city:'Dubai',       tz:'Asia/Dubai',          open:'10:00', close:'15:00', days:[1,2,3,4,5]},
+  {id:'tad',  short:'Tadawul',  city:'Riyadh',      tz:'Asia/Riyadh',         open:'10:00', close:'15:00', days:[0,1,2,3,4]},
+  {id:'jse',  short:'JSE',      city:'Johannesburg',tz:'Africa/Johannesburg', open:'09:00', close:'17:00', days:[1,2,3,4,5]},
+  {id:'moex', short:'MOEX',     city:'Moscow',      tz:'Europe/Moscow',       open:'09:50', close:'18:50', days:[1,2,3,4,5]},
+  {id:'six',  short:'SIX',      city:'Zurich',      tz:'Europe/Zurich',       open:'09:00', close:'17:30', days:[1,2,3,4,5]},
+  {id:'fwb',  short:'Xetra',    city:'Frankfurt',   tz:'Europe/Berlin',       open:'09:00', close:'17:30', days:[1,2,3,4,5]},
+  {id:'lse',  short:'LSE',      city:'London',      tz:'Europe/London',       open:'08:00', close:'16:30', days:[1,2,3,4,5]},
+  {id:'nyse', short:'NYSE, Nasdaq', city:'New York',tz:'America/New_York',    open:'09:30', close:'16:00', days:[1,2,3,4,5]},
+  {id:'tsx',  short:'TSX',      city:'Toronto',     tz:'America/Toronto',     open:'09:30', close:'16:00', days:[1,2,3,4,5]},
+  {id:'cboe', short:'CBOE',     city:'Chicago',     tz:'America/Chicago',     open:'08:30', close:'15:00', days:[1,2,3,4,5]},
+  {id:'b3',   short:'B3',       city:'São Paulo',   tz:'America/Sao_Paulo',   open:'10:00', close:'17:00', days:[1,2,3,4,5]},
+  // round-the-clock markets: top clocks only
+  {id:'cme',  short:'CME Globex',city:'Futures',    tz:'America/Chicago',     open:'17:00', close:'16:00', days:[0,1,2,3,4], dial:false},
+  {id:'fx',   short:'Forex',    city:'Global',      tz:'America/New_York',    open:'17:00', close:'17:00', days:[0,1,2,3,4], dial:false, full:true},
+  {id:'crypto',short:'Crypto',  city:'24/7 · UTC',  tz:'UTC',                 always:true, dial:false},
+];
+const DEFAULT_MINIS = ['nyse','lse','jpx','hkex','asx','cme','crypto'];
+const TZS = ['America/Los_Angeles','America/Denver','America/Chicago','America/New_York','America/Sao_Paulo','UTC','Europe/London','Europe/Berlin','Europe/Moscow','Asia/Dubai','Asia/Kolkata','Asia/Singapore','Asia/Hong_Kong','Asia/Tokyo','Australia/Sydney','Pacific/Auckland'];
+
+/* ======================= TIME HELPERS ======================= */
+const fmtCache = {};
+function parts(tz, d=new Date()){
+  const f = fmtCache[tz] ||= new Intl.DateTimeFormat('en-US',{timeZone:tz,hour12:false,weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const o = {}; for (const p of f.formatToParts(d)) o[p.type]=p.value;
+  const h = +o.hour % 24;
+  return {wd:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(o.weekday), h, m:+o.minute, s:+o.second,
+          y:+o.year, mo:+o.month, d:+o.day, mins:h*60+ +o.minute};
+}
+function offsetMin(tz, d=new Date()){ // minutes ahead of UTC
+  const p = parts(tz,d);
+  return Math.round((Date.UTC(p.y,p.mo-1,p.d,p.h,p.m,p.s) - d.getTime())/60000);
+}
+const toMin = s => { const [h,m]=s.split(':'); return +h*60 + +m; };
+const pad = n => String(n).padStart(2,'0');
+function hm(mins){ mins=((mins%1440)+1440)%1440; return pad(Math.floor(mins/60))+':'+pad(mins%60); }
+function dur(sec){
+  if (sec < 60) return Math.max(0,Math.floor(sec))+'s';
+  const d=Math.floor(sec/86400), h=Math.floor(sec%86400/3600), m=Math.floor(sec%3600/60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${pad(m)}m` : `${m}m ${pad(Math.floor(sec%60))}s`;
+}
+
+/* open intervals in minute-of-week (0..10080) for one exchange */
+const WEEK = 10080;
+function intervals(ex){
+  if (ex.cache) return ex.cache;
+  const out=[], push=(a,b)=>{ a=((a%WEEK)+WEEK)%WEEK; b=a+(b-(a)); if(b<=WEEK) out.push([a,b]); else {out.push([a,WEEK]); out.push([0,b-WEEK]);} };
+  const o=toMin(ex.open), c=toMin(ex.close);
+  for (const d of ex.days){
+    const base=d*1440;
+    if (ex.full){ push(base+o, base+o+1440); continue; }
+    const end = c>o ? base+c : base+c+1440;
+    if (ex.lunch){ const l1=toMin(ex.lunch[0]), l2=toMin(ex.lunch[1]); push(base+o, base+l1); push(base+l2, end); }
+    else push(base+o, end);
+  }
+  // merge touching intervals (forex runs continuously Sun→Fri)
+  out.sort((a,b)=>a[0]-b[0]);
+  const m=[]; for(const iv of out){ const L=m[m.length-1]; if(L && iv[0]<=L[1]) L[1]=Math.max(L[1],iv[1]); else m.push([...iv]); }
+  if (m.length>1 && m[0][0]===0 && m[m.length-1][1]===WEEK){ m[m.length-1][1]=WEEK+m[0][1]; m.shift(); } // wrap Sat→Sun
+  return ex.cache=m;
+}
+/* status: {open, lunch, secs to next change, nextLabel} */
+function status(ex, now=new Date()){
+  if (ex.always) return {open:true, secs:null, label:'Always open'};
+  const p=parts(ex.tz,now), w=p.wd*1440+p.mins + p.s/60;
+  const ivs=intervals(ex);
+  for (const [a,b] of ivs){
+    for (const shift of [0,-WEEK]){ const A=a+shift, B=b+shift;
+      if (w>=A && w<B) return {open:true, secs:(B-w)*60, label:'closes'};
+    }
+  }
+  let best=Infinity; for (const [a] of ivs){ let d=a-w; if(d<0)d+=WEEK; best=Math.min(best,d); }
+  // lunch = closed, but reopening the same day within the lunch window
+  let lunch=false;
+  if (ex.lunch){ const l1=toMin(ex.lunch[0]), l2=toMin(ex.lunch[1]); lunch = ex.days.includes(p.wd) && p.mins>=l1 && p.mins<l2; }
+  return {open:false, lunch, secs:best*60, label:'opens'};
+}
+
+/* ======================= STATE ======================= */
+const LS = k => 'ppt-clock-'+k;
+let viewTz = localStorage.getItem(LS('tz')) || Intl.DateTimeFormat().resolvedOptions().timeZone;
+let minis = JSON.parse(localStorage.getItem(LS('minis')) || 'null') || DEFAULT_MINIS;
+
+/* ======================= DIAL ======================= */
+const NS='http://www.w3.org/2000/svg';
+const svg=document.getElementById('dial');
+const el=(tag,attrs={},parent=svg)=>{const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); parent.appendChild(e); return e;};
+const pt=(r,deg)=>{const a=deg*Math.PI/180; return [r*Math.sin(a), -r*Math.cos(a)];};
+function arcPath(r,a0,a1,rev=false){
+  let sweep=a1-a0; if(sweep<=0) sweep+=360;
+  const [x0,y0]=pt(r,a0), [x1,y1]=pt(r,a0+sweep), big=sweep>180?1:0;
+  return rev ? `M${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 ${big} 0 ${x0.toFixed(2)},${y0.toFixed(2)}`
+             : `M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${big} 1 ${x1.toFixed(2)},${y1.toFixed(2)}`;
+}
+const degOf = mins => (((mins%1440)+1440)%1440)/1440*360;
+
+let dialRefs=null, builtFor='';
+function buildDial(){
+  svg.innerHTML='';
+  const defs=el('defs');
+  defs.innerHTML=`
+    <filter id="glow" filterUnits="userSpaceOnUse" x="-500" y="-500" width="1000" height="1000"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="face" cx="0" cy="0" r="0.5"><stop offset="0" stop-color="#141824"/><stop offset="1" stop-color="#0b0d14"/></radialGradient>`;
+  el('circle',{r:497,fill:'#05060a',stroke:'#1b2030','stroke-width':2});
+  el('circle',{r:440,fill:'url(#face)'});
+
+  // night shading (18:00-06:00 viewer time)
+  el('path',{d:arcPath(300,degOf(18*60),degOf(6*60)),fill:'none',stroke:'rgba(255,255,255,0.018)','stroke-width':280});
+
+  // hour ring
+  el('circle',{r:468,fill:'none',stroke:'#11141d','stroke-width':56});
+  const hours=[];
+  for(let h=0;h<24;h++){
+    const [x,y]=pt(468,h*15);
+    const t=el('text',{x,y,'text-anchor':'middle','dominant-baseline':'central',class:'hr'}); t.textContent=h===0?'24':pad(h); hours.push(t);
+    const [a,b]=pt(440,h*15), [c,d]=pt(428,h*15); el('line',{x1:a,y1:b,x2:c,y2:d,stroke:'#3a4157','stroke-width':2});
+  }
+  // minute ring (a normal 60-minute clock face for the minute/second hands)
+  for(let m=0;m<60;m++){
+    const big=m%5===0, [a,b]=pt(426,m*6), [c,d]=pt(big?414:420,m*6);
+    el('line',{x1:a,y1:b,x2:c,y2:d,stroke:big?'#4a5166':'#262b3a','stroke-width':big?2:1});
+  }
+  for(let m=5;m<=60;m+=5){ const [x,y]=pt(400,m*6); const t=el('text',{x,y,'text-anchor':'middle','dominant-baseline':'central',class:'mn'}); t.textContent=pad(m===60?60:m); }
+
+  // exchange arcs: greedy lane assignment so overlapping sessions stack inward
+  const vOff=offsetMin(viewTz);
+  const arcs=EX.filter(e=>e.dial!==false).map(e=>{
+    const diff=offsetMin(e.tz)-vOff, o=toMin(e.open)-diff, c=toMin(e.close)-diff;
+    let start=((o%1440)+1440)%1440, len=((c-o)%1440+1440)%1440;
+    return {e,start,len,diff};
+  }).sort((a,b)=>a.start-b.start);
+  const lanes=[]; const PAD=25;
+  const overlaps=(a,b)=>{ const seg=x=>[[x.start-PAD,x.start+x.len+PAD]]; const A=seg(a)[0]; for(const s of [0,1440,-1440]){ const B=[b.start-PAD+s,b.start+b.len+PAD+s]; if(A[0]<B[1]&&B[0]<A[1]) return true;} return false; };
+  for(const a of arcs){ let L=0; while(lanes[L]&&lanes[L].some(x=>overlaps(x,a))) L++; (lanes[L] ||= []).push(a); a.lane=L; }
+  const R0=372, STEP=Math.min(30, (R0-150)/Math.max(lanes.length,1));
+  const gArcs=el('g'), gText=el('g');
+  for(const a of arcs){
+    const r=R0-a.lane*STEP, a0=degOf(a.start), a1=degOf(a.start+a.len);
+    a.paths=[el('path',{d:arcPath(r,a0,a1),fill:'none','stroke-width':STEP-6,'stroke-linecap':'round'},gArcs)];
+    if(a.e.lunch){
+      const l1=toMin(a.e.lunch[0])-a.diff, l2=toMin(a.e.lunch[1])-a.diff;
+      el('path',{d:arcPath(r,degOf(l1),degOf(l2)),fill:'none',stroke:'#000','stroke-opacity':.45,'stroke-width':STEP-6,'stroke-dasharray':'3 3'},gArcs)
+        .appendChild(Object.assign(document.createElementNS(NS,'title'),{textContent:a.e.short+' lunch break'}));
+    }
+    const mid=(a0+((a1-a0+360)%360)/2)%360, rev=mid>90&&mid<270;
+    const id='tp-'+a.e.id;
+    el('path',{id,d:arcPath(r,a0,a1,rev),fill:'none',stroke:'none'},gText);
+    const t=el('text',{class:'lbl','dominant-baseline':'central'},gText);
+    const tp=el('textPath',{href:'#'+id,startOffset:'50%','text-anchor':'middle'},t);
+    tp.textContent=`${a.e.short} · ${a.e.city}`;
+    a.text=t;
+    const title=el('title',{},a.paths[0]); title.textContent=`${a.e.short} ${a.e.city}: ${a.e.open}–${a.e.close} local (${hm(toMin(a.e.open)-a.diff)}–${hm(toMin(a.e.close)-a.diff)} yours)`;
+  }
+  // open/close markers on an inner ring
+  const rIn=Math.max(R0-lanes.length*STEP-14,120);
+  el('circle',{r:rIn,fill:'none',stroke:'#1d2230','stroke-width':1.5});
+  for(const a of arcs){
+    const [x0,y0]=pt(rIn,degOf(a.start)), [x1,y1]=pt(rIn,degOf(a.start+a.len));
+    el('circle',{cx:x0,cy:y0,r:5,fill:'var(--green)'}).appendChild(Object.assign(document.createElementNS(NS,'title'),{textContent:a.e.short+' opens'}));
+    el('circle',{cx:x1,cy:y1,r:5,fill:'var(--red)',opacity:.85}).appendChild(Object.assign(document.createElementNS(NS,'title'),{textContent:a.e.short+' closes'}));
+  }
+  // centre brand
+  const c1=el('text',{y:-14,'text-anchor':'middle',style:'font-size:30px;font-weight:300;fill:#cfd3df'}); c1.innerHTML='<tspan style="font-weight:800;fill:#a855f7">Perpe</tspan><tspan style="font-weight:800;fill:#22d3a6">Traders</tspan>';
+  const c2=el('text',{y:20,'text-anchor':'middle',style:'font-size:16px;letter-spacing:4px;fill:#7d8499'}); c2.textContent='MARKET 24H CLOCK';
+  const c3=el('text',{y:48,'text-anchor':'middle',style:'font-size:14px;fill:#ff8a00;font-weight:700;letter-spacing:1px'});
+
+  // hands
+  const hH=el('line',{x1:0,y1:30,x2:0,y2:-436,stroke:'#e6e8ef','stroke-width':9,'stroke-linecap':'round',filter:'url(#glow)'});
+  const hM=el('line',{x1:0,y1:40,x2:0,y2:-380,stroke:'#8a93ad','stroke-width':6,'stroke-linecap':'round'});
+  const hS=el('line',{x1:0,y1:60,x2:0,y2:-420,stroke:'var(--green)','stroke-width':2.2,'stroke-linecap':'round'});
+  el('circle',{r:14,fill:'#1b2030',stroke:'#e6e8ef','stroke-width':3});
+  el('circle',{r:4,fill:'var(--green)'});
+  dialRefs={arcs,hours,hH,hM,hS,c3};
+  builtFor=viewTz+'|'+vOff;
+}
+
+function tickDial(now){
+  const vOff=offsetMin(viewTz,now);
+  if (builtFor!==viewTz+'|'+vOff) buildDial();
+  const p=parts(viewTz,now);
+  const {arcs,hours,hH,hM,hS,c3}=dialRefs;
+  const dayFrac=(p.h*3600+p.m*60+p.s)/86400;
+  hH.setAttribute('transform',`rotate(${dayFrac*360})`);
+  hM.setAttribute('transform',`rotate(${(p.m*60+p.s)/3600*360})`);
+  hS.setAttribute('transform',`rotate(${p.s*6})`);
+  hours.forEach((t,i)=>t.classList.toggle('now',i===p.h));
+  let openCount=0;
+  for(const a of arcs){
+    const st=status(a.e,now);
+    if(st.open) openCount++;
+    for(const path of a.paths){
+      path.setAttribute('stroke',st.open?'var(--open)':'var(--closed)');
+      path.setAttribute('filter',st.open?'url(#glow)':'');
+    }
+    a.text.setAttribute('fill',st.open?'#140a00':'var(--closedText)');
+  }
+  c3.textContent = openCount ? `${openCount} MARKET${openCount>1?'S':''} OPEN` : 'ALL MARKETS CLOSED';
+  const off=vOff, sign=off>=0?'+':'-', a=Math.abs(off);
+  document.getElementById('digi').textContent=`${pad(p.h)}:${pad(p.m)}:${pad(p.s)}  ·  UTC${sign}${Math.floor(a/60)}${a%60?':'+pad(a%60):''}  ·  ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][p.wd]}`;
+}
+
+/* ======================= MINI CLOCKS ======================= */
+const miniEls={};
+function miniFace(){
+  let s='<svg viewBox="-50 -50 100 100"><circle r="47" fill="#0b0d14" stroke="#262b3a" stroke-width="2"/>';
+  for(let i=0;i<12;i++){const [a,b]=pt(44,i*30),[c,d]=pt(i%3?40:36,i*30); s+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${i%3?'#3a4157':'#8a93ad'}" stroke-width="${i%3?1.5:2.5}"/>`;}
+  return s+'<line class="h" x1="0" y1="5" x2="0" y2="-24" stroke="#e6e8ef" stroke-width="4" stroke-linecap="round"/><line class="m" x1="0" y1="6" x2="0" y2="-36" stroke="#8a93ad" stroke-width="3" stroke-linecap="round"/><line class="s" x1="0" y1="9" x2="0" y2="-40" stroke="#22d3a6" stroke-width="1.2"/><circle r="3.5" fill="#22d3a6"/></svg>';
+}
+function buildMinis(){
+  const box=document.getElementById('minis'); box.innerHTML='';
+  for(const k in miniEls) delete miniEls[k];
+  for(const id of minis){
+    const e=EX.find(x=>x.id===id); if(!e) continue;
+    const d=document.createElement('div'); d.className='mini';
+    d.innerHTML=`<span class="x" title="Remove">✕</span>${miniFace()}<div class="nm">${e.short}</div><div class="ct">${e.city}</div><div class="tm">--:--</div><span class="badge">—</span><div class="cd"></div>`;
+    d.querySelector('.x').onclick=()=>{minis=minis.filter(m=>m!==id); saveMinis();};
+    box.appendChild(d); miniEls[id]=d;
+  }
+  const add=document.createElement('div'); add.className='addmini'; add.textContent='＋ Add clock'; add.onclick=openPicker; box.appendChild(add);
+}
+function tickMinis(now){
+  for(const id in miniEls){
+    const e=EX.find(x=>x.id===id), d=miniEls[id], p=parts(e.tz,now), st=status(e,now);
+    d.querySelector('.h').setAttribute('transform',`rotate(${((p.h%12)*60+p.m)/720*360})`);
+    d.querySelector('.m').setAttribute('transform',`rotate(${(p.m*60+p.s)/10})`);
+    d.querySelector('.s').setAttribute('transform',`rotate(${p.s*6})`);
+    d.querySelector('.tm').textContent=`${pad(p.h)}:${pad(p.m)}:${pad(p.s)}`;
+    const b=d.querySelector('.badge');
+    b.className='badge'+(st.open?' open':st.lunch?' lunch':'');
+    b.textContent=st.open?'OPEN':st.lunch?'LUNCH':'CLOSED';
+    d.classList.toggle('open',st.open);
+    d.querySelector('.cd').textContent= st.secs==null ? '24 / 7' : `${st.label} in ${dur(st.secs)}`;
+  }
+}
+function saveMinis(){ localStorage.setItem(LS('minis'),JSON.stringify(minis)); buildMinis(); tickMinis(new Date()); }
+function openPicker(){
+  const g=document.getElementById('pickGrid'); g.innerHTML='';
+  for(const e of EX){
+    const l=document.createElement('label');
+    l.innerHTML=`<input type="checkbox" ${minis.includes(e.id)?'checked':''}> ${e.short} <small>${e.city}</small>`;
+    l.querySelector('input').onchange=ev=>{ if(ev.target.checked){ if(!minis.includes(e.id)) minis.push(e.id);} else minis=minis.filter(m=>m!==e.id); saveMinis(); };
+    g.appendChild(l);
+  }
+  document.getElementById('pop').classList.add('show');
+}
+document.getElementById('editBtn').onclick=openPicker;
+document.getElementById('pickDone').onclick=()=>document.getElementById('pop').classList.remove('show');
+document.getElementById('pop').onclick=e=>{ if(e.target.id==='pop') e.target.classList.remove('show'); };
+document.getElementById('pickReset').onclick=()=>{ minis=[...DEFAULT_MINIS]; saveMinis(); openPicker(); };
+
+/* ======================= MARKETS TABLE ======================= */
+const tbl=document.getElementById('tbl');
+document.getElementById('tblBtn').onclick=()=>{ tbl.classList.toggle('show'); document.getElementById('tblBtn').textContent=tbl.classList.contains('show')?'☰ hide markets':'☰ show markets'; };
+function tickTable(now){
+  if(!tbl.classList.contains('show')) return;
+  const vOff=offsetMin(viewTz,now);
+  tbl.tBodies[0].innerHTML=EX.map(e=>{
+    const st=status(e,now), p=parts(e.tz,now), diff=offsetMin(e.tz,now)-vOff;
+    const hrs=e.always?'24/7':e.full?'Sun–Fri, 24h':`${hm(toMin(e.open)-diff)} – ${hm(toMin(e.close)-diff)}`;
+    return `<tr><td><b>${e.short}</b> <span style="color:var(--dim)">${e.city}</span></td><td class="num">${pad(p.h)}:${pad(p.m)}</td><td class="num">${hrs}</td>
+      <td><span class="badge ${st.open?'open':st.lunch?'lunch':''}">${st.open?'OPEN':st.lunch?'LUNCH':'CLOSED'}</span></td>
+      <td class="num">${st.secs==null?'—':st.label+' in '+dur(st.secs)}</td></tr>`;
+  }).join('');
+}
+
+/* ======================= TIME ZONE ======================= */
+const tzSel=document.getElementById('tzSel');
+const tzList=[...new Set([Intl.DateTimeFormat().resolvedOptions().timeZone,...TZS])];
+tzSel.innerHTML=tzList.map(t=>`<option value="${t}" ${t===viewTz?'selected':''}>${t.replace('_',' ')}</option>`).join('');
+tzSel.onchange=()=>{ viewTz=tzSel.value; localStorage.setItem(LS('tz'),viewTz); tick(); };
+
+/* ======================= TICKERS ======================= */
+function setTrack(track, html, pxPerSec){
+  track.innerHTML=`<span class="seg">${html}</span><span class="seg" aria-hidden="true">${html}</span>`;
+  requestAnimationFrame(()=>{ const w=track.scrollWidth/2; track.style.setProperty('--dur',Math.max(20,w/pxPerSec)+'s'); });
+}
+// --- perps (Hyperliquid public info API) ---
+let perpSyms=[], lastPx={}, lastPerpBuild=0;
+const fmtPx=v=> v>=1000? v.toLocaleString('en-US',{maximumFractionDigits:1}) : v>=1? v.toLocaleString('en-US',{maximumFractionDigits:3}) : v.toPrecision(4);
+async function pollPerps(){
+  try{
+    const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'metaAndAssetCtxs'})});
+    const [meta,ctx]=await r.json();
+    const rows=meta.universe.map((u,i)=>({sym:u.name,px:+ctx[i].markPx,prev:+ctx[i].prevDayPx,vol:+ctx[i].dayNtlVlm,fund:+ctx[i].funding,delisted:u.isDelisted})).filter(x=>!x.delisted&&x.px>0);
+    if(!perpSyms.length || Date.now()-lastPerpBuild>5*60e3){
+      perpSyms=rows.sort((a,b)=>b.vol-a.vol).slice(0,30).map(x=>x.sym); lastPerpBuild=Date.now();
+      setTrack(document.getElementById('perpTrack'), perpSyms.map(s=>`<span class="pi" data-s="${s}"><b>${s}</b><span class="px">—</span><span class="ch">—</span></span>`).join(''), 70);
+    }
+    const by=Object.fromEntries(rows.map(x=>[x.sym,x]));
+    for(const s of perpSyms){
+      const x=by[s]; if(!x) continue;
+      const ch=x.prev?(x.px/x.prev-1)*100:0;
+      for(const n of document.querySelectorAll(`.pi[data-s="${CSS.escape(s)}"]`)){
+        const px=n.querySelector('.px'), c=n.querySelector('.ch');
+        if(lastPx[s]!=null && x.px!==lastPx[s]){ px.classList.remove('up','dn'); px.classList.add(x.px>lastPx[s]?'up':'dn'); setTimeout(()=>px.classList.remove('up','dn'),700); }
+        px.textContent='$'+fmtPx(x.px);
+        c.textContent=(ch>=0?'+':'')+ch.toFixed(2)+'%'; c.className='ch '+(ch>=0?'pos':'neg');
+        n.title=`${s}-PERP · 24h vol $${(x.vol/1e6).toFixed(1)}M · funding ${(x.fund*100).toFixed(4)}%/h`;
+      }
+      lastPx[s]=x.px;
+    }
+  }catch(e){ console.warn('perps',e); }
+}
+// --- news (public RSS via rss2json) + high-impact calendar events ---
+const FEEDS=[
+  ['COINTELEGRAPH','https://cointelegraph.com/rss'],
+  ['COINDESK','https://www.coindesk.com/arc/outboundfeeds/rss/'],
+  ['CNBC MARKETS','https://www.cnbc.com/id/20910258/device/rss/rss.html'],
+  ['DECRYPT','https://decrypt.co/feed'],
+];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function loadNews(){
+  const items=[];
+  await Promise.all(FEEDS.map(async([src,url])=>{
+    try{
+      const r=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(url));
+      const j=await r.json();
+      for(const it of (j.items||[]).slice(0,8)) items.push({src,title:it.title,link:it.link,t:Date.parse((it.pubDate||'').replace(' ','T')+'Z')||0});
+    }catch(e){ console.warn('news',src,e); }
+  }));
+  items.sort((a,b)=>b.t-a.t);
+  const evHtml='';
+  const newsHtml=items.slice(0,30).map(i=>`<a class="ni" href="${esc(i.link)}" target="_blank" rel="noopener"><span class="src">${i.src}</span>${esc(i.title)}</a>`).join('');
+  if(evHtml||newsHtml) setTrack(document.getElementById('newsTrack'), evHtml+newsHtml, 55);
+}
+
+/* ======================= LOOP ======================= */
+function tick(){ const now=new Date(); tickDial(now); tickMinis(now); tickTable(now); }
+buildMinis(); tick();
+setInterval(tick,1000);
+pollPerps(); setInterval(pollPerps,3000);
+loadNews(); setInterval(loadNews,10*60e3);
+</script>
+</body>
+</html>
